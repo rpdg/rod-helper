@@ -377,7 +377,7 @@ func joinPath(basePath, refPath string) (string, error) {
 }
 
 func (c *Crawler) AttachEmbedBrowser() error {
-	br, err := ConnectChromiumBrowser(true, false)
+	br, _, err := ConnectChromiumBrowser(true, false)
 	if err != nil {
 		return err
 	}
@@ -386,7 +386,7 @@ func (c *Crawler) AttachEmbedBrowser() error {
 }
 
 func (c *Crawler) AttachDefaultBrowser() error {
-	br, err := ConnectDefaultBrowser(true, false)
+	br, _, err := ConnectDefaultBrowser(true, false)
 	if err != nil {
 		return err
 	}
@@ -395,7 +395,7 @@ func (c *Crawler) AttachDefaultBrowser() error {
 }
 
 func (c *Crawler) AttachChromeBrowser() error {
-	br, err := ConnectChromeBrowser(true, false)
+	br, _, err := ConnectChromeBrowser(true, false)
 	if err != nil {
 		return err
 	}
@@ -404,7 +404,7 @@ func (c *Crawler) AttachChromeBrowser() error {
 }
 
 func (c *Crawler) AttachEdgeBrowser(ieMode bool) error {
-	br, err := ConnectEdgeBrowser(true, false, ieMode)
+	br, _, err := ConnectEdgeBrowser(true, false, ieMode)
 	if err != nil {
 		return err
 	}
