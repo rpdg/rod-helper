@@ -4,10 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/axgle/mahonia"
-	"github.com/go-rod/rod"
-	"github.com/go-rod/rod/lib/launcher"
-	"github.com/go-rod/rod/lib/proto"
 	"net/url"
 	"os"
 	"os/exec"
@@ -18,12 +14,17 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/axgle/mahonia"
+	"github.com/go-rod/rod"
+	"github.com/go-rod/rod/lib/launcher"
+	"github.com/go-rod/rod/lib/proto"
 )
 
 // ConnectDefaultBrowser returns the system's default browser
-func ConnectDefaultBrowser(leakless, headless bool) (br *rod.Browser, err error) {
-	wsURL, err := launcher.NewUserMode().Leakless(leakless).Headless(headless).
-		Set("disable-default-apps").
+func ConnectDefaultBrowser(leakless, headless bool) (br *rod.Browser, l *launcher.Launcher, err error) {
+	l = launcher.NewUserMode().Leakless(leakless).Headless(headless)
+	wsURL, err := l.Set("disable-default-apps").
 		Set("no-first-run").
 		Set("no-default-browser-check").Launch()
 	if err != nil {
@@ -34,16 +35,16 @@ func ConnectDefaultBrowser(leakless, headless bool) (br *rod.Browser, err error)
 	if err != nil {
 		return
 	}
-	return br, err
+	return br, l, err
 }
 
 // ConnectChromiumBrowser returns the rod's embed browser
-func ConnectChromiumBrowser(leakless, headless bool) (br *rod.Browser, err error) {
-	l := launcher.New().Leakless(leakless).Headless(headless).
+func ConnectChromiumBrowser(leakless, headless bool) (br *rod.Browser, l *launcher.Launcher, err error) {
+	l = launcher.New().Leakless(leakless).Headless(headless)
+	wsURL, err := l.
 		Set("disable-default-apps").
 		Set("no-first-run").
-		Set("no-default-browser-check")
-	wsURL, err := l.Launch()
+		Set("no-default-browser-check").Launch()
 	if err != nil {
 		return
 	}
@@ -53,23 +54,23 @@ func ConnectChromiumBrowser(leakless, headless bool) (br *rod.Browser, err error
 	if err != nil {
 		return
 	}
-	return br, err
+	return br, l, err
 }
 
 // ConnectChromeBrowser returns the Chrome browser if installed
-func ConnectChromeBrowser(leakless, headless bool) (br *rod.Browser, err error) {
+func ConnectChromeBrowser(leakless, headless bool) (br *rod.Browser, l *launcher.Launcher, err error) {
 	chrome, found := launcher.LookPath()
 	if !found {
 		err = errors.New("chrome path not found")
 		return
 	}
 
-	l := launcher.New().Bin(chrome).Leakless(leakless).Headless(headless).
+	l = launcher.New().Bin(chrome).Leakless(leakless).Headless(headless)
+
+	wsURL, err := l.
 		Set("disable-default-apps").
 		Set("no-first-run").
-		Set("no-default-browser-check")
-
-	wsURL, err := l.Launch()
+		Set("no-default-browser-check").Launch()
 	if err != nil {
 		return
 	}
@@ -79,11 +80,11 @@ func ConnectChromeBrowser(leakless, headless bool) (br *rod.Browser, err error) 
 	if err != nil {
 		return
 	}
-	return br, err
+	return br, l, err
 }
 
 // ConnectEdgeBrowser returns the Edge browser if installed
-func ConnectEdgeBrowser(leakless, headless bool, ieMode bool) (br *rod.Browser, err error) {
+func ConnectEdgeBrowser(leakless, headless bool, ieMode bool) (br *rod.Browser, l *launcher.Launcher, err error) {
 	p := "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe"
 	_, err = os.Stat(p)
 	if os.IsNotExist(err) {
@@ -91,11 +92,10 @@ func ConnectEdgeBrowser(leakless, headless bool, ieMode bool) (br *rod.Browser, 
 		return
 	}
 
-	l := launcher.New().Bin(p).Leakless(leakless).Headless(headless).
+	l = launcher.New().Bin(p).Leakless(leakless).Headless(headless).
 		Set("disable-default-apps").
 		Set("no-first-run").
 		Set("no-default-browser-check")
-
 	if ieMode {
 		l.Set("--ie-mode-force").
 			Set("--internet-explorer-integration", "iemode").
@@ -116,7 +116,7 @@ func ConnectEdgeBrowser(leakless, headless bool, ieMode bool) (br *rod.Browser, 
 		return
 	}
 
-	return br, err
+	return br, l, err
 }
 
 func OpenPage(browser *rod.Browser, url string, sleep int64, selector string, sign WaitSign) (page *rod.Page, err error) {
@@ -217,25 +217,26 @@ func WaitElementHide(page *rod.Page, selector string, timeoutSeconds int) error 
 		return nil
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(),
-		time.Duration(timeoutSeconds)*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeoutSeconds)*time.Second)
 	defer cancel()
 
-	ticker := time.NewTicker(100 * time.Millisecond)
+	ticker := time.NewTicker(97 * time.Millisecond)
 	defer ticker.Stop()
 
-	var lastState bool = true
+	var elementBecameInvisible bool = false
 	for {
 		select {
 		case <-ctx.Done():
 			return fmt.Errorf("wait element hide timed out after %d seconds", timeoutSeconds)
 		case <-ticker.C:
 			visible := ElementVisible(page, selector)
-			if !lastState && !visible {
-				return nil
-			}
-			if visible != lastState {
-				lastState = false
+			if !visible {
+				if elementBecameInvisible {
+					return nil
+				}
+				elementBecameInvisible = true
+			} else {
+				elementBecameInvisible = false
 			}
 		}
 	}
@@ -247,25 +248,26 @@ func WaitElementShow(page *rod.Page, selector string, timeoutSeconds int) (err e
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(),
-		time.Duration(timeoutSeconds)*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeoutSeconds)*time.Second)
 	defer cancel()
 
-	ticker := time.NewTicker(100 * time.Millisecond)
+	ticker := time.NewTicker(97 * time.Millisecond)
 	defer ticker.Stop()
 
-	var lastState bool
+	var elementBecameVisible bool = false
 	for {
 		select {
 		case <-ctx.Done():
 			return fmt.Errorf("wait element show timed out after %d seconds", timeoutSeconds)
 		case <-ticker.C:
 			visible := ElementVisible(page, selector)
-			if lastState && visible {
-				return
-			}
-			if visible != lastState {
-				lastState = true
+			if visible {
+				if elementBecameVisible {
+					return nil
+				}
+				elementBecameVisible = true
+			} else {
+				elementBecameVisible = false
 			}
 		}
 	}
@@ -307,7 +309,10 @@ func ElementVisible(page *rod.Page, selector string) bool {
         try {
             const elem = queryElem(selector);
             if (!elem) return false;
-            
+            const style = window.getComputedStyle(elem);
+			if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') {
+				return false;
+			}
             const { height, width } = elem.getBoundingClientRect();
             return height > 0 && width > 0;
         } catch {
@@ -452,13 +457,13 @@ func EmptyDirectory(dir string) error {
 }
 
 var (
-	// invalidFileChars 包含 Windows 和类 Unix 系统中文件名的非法字符
+	// Windows 和 Unix like 系统中文件名的非法字符
 	invalidFileChars = regexp.MustCompile(`[<>:"/\\|?*\x00-\x1F]`)
 
-	// multipleUnderscores 用于替换连续的下划线
+	// 替换连续的下划线
 	multipleUnderscores = regexp.MustCompile(`_+`)
 
-	// reservedNames 是 Windows 系统保留的文件名
+	// Windows 系统保留的文件名
 	reservedNames = map[string]bool{
 		"CON": true, "PRN": true, "AUX": true, "NUL": true,
 		"COM1": true, "COM2": true, "COM3": true, "COM4": true,

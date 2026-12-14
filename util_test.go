@@ -1,13 +1,14 @@
 package rpa
 
 import (
+	"fmt"
 	"github.com/go-rod/rod"
 	"github.com/go-rod/rod/lib/proto"
 	"testing"
 )
 
 func getPage() (*rod.Page, error) {
-	b, e := ConnectChromiumBrowser(true, false)
+	b, _, e := ConnectChromiumBrowser(true, false)
 	if e != nil {
 		return nil, e
 	}
@@ -76,4 +77,43 @@ func Test_RaceShow(t *testing.T) {
 	}
 
 	t.Log(idx, ele)
+}
+
+// TestExtractUrlParam 测试 ExtractUrlParam 函数
+func Test_ExtractUrlParam(t *testing.T) {
+	tests := []struct {
+		urlString   string
+		paramName   string
+		expected    string
+		expectError bool
+	}{
+		// 正面测试用例
+		{"http://example.com?foo=bar", "foo", "bar", false},
+		{"http://example.com?name=John&age=30", "name", "John", false},
+		{"http://example.com?name=John&age=30", "age", "30", false},
+
+		// 负面测试用例
+		{"", "foo", "", true},                           // 空 URL
+		{"http://example.com", "", "", true},            // 空参数名
+		{"http://example.com?foo=bar", "baz", "", true}, // 参数不存在
+		{"invalid-url", "foo", "", true},                // 无效的 URL
+	}
+
+	for _, test := range tests {
+		t.Run(fmt.Sprintf("URL: %s, Param: %s", test.urlString, test.paramName), func(t *testing.T) {
+			result, err := ExtractUrlParam(test.urlString, test.paramName)
+			if test.expectError {
+				if err == nil {
+					t.Errorf("expected an error but got none")
+				}
+			} else {
+				if err != nil {
+					t.Errorf("did not expect an error but got: %v", err)
+				}
+				if result != test.expected {
+					t.Errorf("expected %s but got %s", test.expected, result)
+				}
+			}
+		})
+	}
 }
